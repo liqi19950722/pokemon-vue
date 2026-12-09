@@ -260,9 +260,10 @@ describe('PokedexDetailView', () => {
     const nodes = wrapper.findAll('[data-test="evolution-node"]')
     expect(nodes.map((n) => n.attributes('href'))).toEqual(['/pokedex/1', '/pokedex/2', '/pokedex/3'])
     expect(nodes[1]!.text()).toContain('妙蛙草')
-    const treeText = wrapper.find('[data-test="evolution-card"]').text()
-    expect(treeText).toContain('Lv.16')
-    expect(treeText).toContain('火之石')
+    const treeText = () => wrapper.find('[data-test="evolution-card"]').text()
+    expect(treeText()).toContain('Lv.16')
+    // 道具名由 loadChainItemNames 异步回填，节点渲染 ≠ 名字就绪
+    await vi.waitFor(() => expect(treeText()).toContain('火之石'))
     wrapper.unmount()
   })
 

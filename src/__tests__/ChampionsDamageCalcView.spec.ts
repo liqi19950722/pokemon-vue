@@ -473,9 +473,11 @@ describe('ChampionsDamageCalcView', () => {
     await vi.waitFor(() => expect(modelValue(wrapper, 'panel-pokemon-select-left')).toBe(3))
     expect(modelValue(wrapper, 'panel-item-select-left')).toBe(211)
     expect(modelValue(wrapper, 'panel-ability-select-left')).toBe(34)
-    // 已选道具回显带图标（#value 模板）
-    const itemIcon = wrapper.find('[data-test="panel-item-select-left"] img')
-    expect(itemIcon.exists()).toBe(true)
+    // 已选道具回显带图标（#value 模板）：itemOptions 异步就绪后才渲染，需 waitFor
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-test="panel-item-select-left"] img').exists()).toBe(true),
+    )
+    const itemIcon = wrapper.get('[data-test="panel-item-select-left"] img')
     expect(itemIcon.attributes('src')).toContain('leftovers')
     expect(modelValue(wrapper, 'left-move-0')).toBe(3)
     expect(modelValue(wrapper, 'left-move-1')).toBe(1)
