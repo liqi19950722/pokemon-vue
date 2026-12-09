@@ -445,23 +445,25 @@ watch(
       <div class="mt-4 grid min-w-0 gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]" data-test="detail-grid">
           <!-- 头部 -->
           <section
-            class="animate-fade-in flex flex-wrap items-center gap-6 rounded-xl border border-pk-line bg-white p-6 shadow-sm lg:col-start-1 lg:row-start-1"
+            class="animate-fade-in flex flex-col items-center gap-4 rounded-xl border border-pk-line bg-white p-6 shadow-sm lg:col-start-1 lg:row-start-1"
             data-test="header-card"
           >
             <img
               v-if="!artworkFailed"
               :src="officialArtworkUrl(pokemon.id)"
               :alt="titleName"
-              class="size-40 shrink-0"
+              class="size-52"
+              data-test="artwork-img"
               @error="artworkFailed = true"
             />
             <img
               v-else
               :src="spriteUrl(pokemon.id)"
               :alt="titleName"
-              class="size-40 shrink-0"
+              class="size-52"
+              data-test="artwork-fallback"
             />
-            <div class="min-w-0">
+            <div class="flex w-full min-w-0 flex-col" data-test="header-text">
               <p class="text-xs tabular-nums text-pk-muted">
                 #{{ pokemon.dexNumber }}
                 <span v-if="showFormChip" data-test="form-label" class="ml-1 rounded-full bg-pk-red/10 px-2 py-0.5 text-[11px] font-medium text-pk-red-deep">{{ pokemon.formLabel }}</span>

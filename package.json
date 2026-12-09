@@ -13,7 +13,8 @@
     "lint": "run-s \"lint:*\"",
     "lint:oxlint": "oxlint . --fix",
     "lint:eslint": "eslint . --fix --cache",
-    "format": "prettier --write --experimental-cli src/"
+    "format": "prettier --write --experimental-cli src/",
+    "sprites:build": "node scripts/build-sprites.mjs"
   },
   "dependencies": {
     "@primeicons/vue": "^8.1.0",
@@ -44,6 +45,7 @@
     "jsdom": "^30.0.1",
     "npm-run-all2": "^9.0.3",
     "oxlint": "~1.82.0",
+    "pngjs": "^7.0.0",
     "prettier": "3.9.6",
     "tailwindcss": "^4.3.5",
     "tailwindcss-primeui": "^0.6.1",

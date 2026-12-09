@@ -231,13 +231,13 @@ describe('ChampionsItemListView', () => {
     wrapper.unmount()
   })
 
-  it('道具行前置图标：identifier 拼 sprites/items/{identifier}.png，缺明细不渲染，失败落占位', async () => {
+  it('道具行前置图标：identifier 拼本地 /sprites/items/{identifier}.svg，缺明细不渲染，失败落占位', async () => {
     const wrapper = mountView()
     await vi.waitFor(() => expect(wrapper.findAll('[data-test="category-section"]')).toHaveLength(4))
 
     const leftovers = sectionOf(wrapper, 'held-items').find('[data-test="category-item"]')!
     const icon = leftovers.get('[data-test="item-icon"]')
-    expect(icon.attributes('src')).toContain('/sprites/items/leftovers.png')
+    expect(icon.attributes('src')).toContain('/sprites/items/leftovers.svg')
     expect(icon.attributes('alt')).toBe('吃剩的东西')
 
     // 717 首帧无 DB 行（identifier 未知）：不渲染图标位

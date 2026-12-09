@@ -38,3 +38,6 @@ __screenshots__/
 # Vite
 *.timestamp-*-*.mjs
 /.vscode/
+
+# 精灵图下载缓存（可由 npm run sprites:build 重建）
+.cache/

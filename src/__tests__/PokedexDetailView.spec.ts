@@ -181,6 +181,15 @@ describe('PokedexDetailView', () => {
     const wrapper = mountDetail()
     await vi.waitFor(() => expect(wrapper.find('[data-test="ecology-card"]').exists()).toBe(true))
 
+    // 上下结构：图片在上（flex-col）、图片居中、文字左对齐
+    const header = wrapper.get('[data-test="header-card"]')
+    expect(header.classes()).toContain('flex-col')
+    expect(header.classes()).toContain('items-center')
+    expect(wrapper.get('[data-test="artwork-img"]').classes()).toContain('size-52')
+    const textBlock = wrapper.get('[data-test="header-text"]')
+    expect(textBlock.classes()).not.toContain('text-center')
+    expect(textBlock.classes()).not.toContain('items-center')
+
     expect(wrapper.text()).toContain('#1')
     expect(wrapper.text()).toContain('bulbasaur')
     const chips = wrapper.findAll('[data-test="type-chip"]').map((c) => c.text())
@@ -191,6 +200,20 @@ describe('PokedexDetailView', () => {
     expect(wrapper.text()).toContain('17.6%')
     expect(wrapper.text()).toContain('怪物')
     expect(wrapper.text()).toContain('中慢')
+    wrapper.unmount()
+  })
+
+  it('头部主图走 gh-proxy 官方绘，加载失败回退本地像素 SVG', async () => {
+    const wrapper = mountDetail()
+    await vi.waitFor(() => expect(wrapper.find('[data-test="ecology-card"]').exists()).toBe(true))
+
+    const artwork = wrapper.get('[data-test="artwork-img"]')
+    expect(artwork.attributes('src')).toContain('/official-artwork/1.png')
+    expect(artwork.attributes('src')).toContain('gh-proxy.com')
+
+    await artwork.trigger('error')
+    expect(wrapper.find('[data-test="artwork-img"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="artwork-fallback"]').attributes('src')).toBe('/sprites/pokemon/1.svg')
     wrapper.unmount()
   })
 
@@ -370,9 +393,9 @@ describe('PokedexDetailView', () => {
     await vi.waitFor(() =>
       expect(wrapper.find('[data-test="held-item-card"]').text()).toContain('香龙果'),
     )
-    // 图标按 identifier 拼 sprites/items/{identifier}.png，与冠军道具列表同策略
+    // 图标按 identifier 拼本地 /sprites/items/{identifier}.svg，与冠军道具列表同策略
     expect(wrapper.find('[data-test="held-item-icon"]').attributes('src')).toContain(
-      '/sprites/items/roseli-berry.png',
+      '/sprites/items/roseli-berry.svg',
     )
     wrapper.unmount()
   })
