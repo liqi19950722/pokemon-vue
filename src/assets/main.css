@@ -1,0 +1,69 @@
+@import 'tailwindcss' source(none);
+@import 'tailwindcss-primeui';
+
+/* 显式限定扫描范围（Finding 8）：Tailwind v4 + Vite 默认从项目根自动扫描，会把
+   docs 目录 markdown 正文里出现的 class 名编进产物 CSS——「文档措辞能改生产 CSS」是隐患。
+   source(none) 关闭自动扫描；仅加 @source 是追加而非替换，起不到约束作用。
+   下面的 @source 路径相对本文件（src/assets 目录），'..' 逐级上跳后覆盖整个 src 目录。 */
+@source '../**/*.{vue,ts,css}';
+
+@theme {
+  --color-pk-red: #e3350d;
+  --color-pk-red-deep: #b22a0a;
+  --color-pk-ink: #1c1917;
+  --color-pk-muted: #78716c;
+  --color-pk-line: #ece7e0;
+  --color-pk-surface: #faf8f5;
+
+  /* 速度线 0速档蓝：识别度高、与品牌红可区分；deep 供常态文字保对比度（SpeedRow 徽章） */
+  --color-sp-blue: #2563eb;
+  --color-sp-blue-deep: #1d4ed8;
+
+  /* 图鉴六维行配色（参考经典图鉴能力值表）：HP 绿、攻击黄、防御橙、特攻青、特防蓝、速度紫 */
+  --color-stat-hp: #6ecf6e;
+  --color-stat-attack: #f2c14e;
+  --color-stat-defense: #e8923a;
+  --color-stat-sp-atk: #45c7d8;
+  --color-stat-sp-def: #6b9bd8;
+  --color-stat-speed: #b56fd8;
+  --color-pokedex-head: #b9f0a6;
+
+  --animate-rise: rise 0.35s ease-out both;
+  --animate-fade-in: fade-in 0.4s ease-out both;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+/* 道具 tooltip：PokeAPI 中文描述自带 
+，按换行断行 */
+.p-tooltip-text {
+  white-space: pre-line;
+}
+
+/* 精灵球品牌标记：红上白下 + 中央扣带圆钮 */
+.pokeball-mark {
+  background: linear-gradient(
+    to bottom,
+    var(--color-pk-red) 0% 44%,
+    var(--color-pk-ink) 44% 56%,
+    #fff 56% 100%
+  );
+  box-shadow: inset 0 0 0 1.5px var(--color-pk-ink);
+}
