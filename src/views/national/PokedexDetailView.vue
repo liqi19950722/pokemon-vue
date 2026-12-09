@@ -286,16 +286,22 @@ const sortedMoveRows = computed(() => {
   })
 })
 
+/** 切 prop 重进 load() 时，旧的 fillMoves 等异步续体必须作废，否则上一只的招式行会晚到并串台 */
+let loadSeq = 0
+
 async function load(id: number): Promise<void> {
+  const seq = ++loadSeq
   status.value = 'loading'
   bundle.value = null
   siblings.value = []
   moveRows.value = []
+  movesBusy.value = false
   heldItems.value = []
   artworkFailed.value = false
   moveSort.value = null
   try {
     const loaded = await getPokemonDetailBundle(id)
+    if (seq !== loadSeq) return
     if (!loaded) {
       status.value = (await countPokemon()) === 0 ? 'empty-db' : 'missing'
       return
@@ -303,24 +309,26 @@ async function load(id: number): Promise<void> {
     bundle.value = loaded
     heldItems.value = loaded.heldItems
     status.value = 'ready'
-    void loadSiblings(loaded.pokemon.speciesId)
-    void fillMoves(loaded.moveIds)
-    void fillHeldItems(loaded.heldItems)
-    void loadChainItemNames(loaded)
+    void loadSiblings(loaded.pokemon.speciesId, seq)
+    void fillMoves(loaded.moveIds, seq)
+    void fillHeldItems(loaded.heldItems, seq)
+    void loadChainItemNames(loaded, seq)
   } catch {
-    status.value = 'missing'
+    if (seq === loadSeq) status.value = 'missing'
   }
 }
 
-async function loadSiblings(speciesId: number): Promise<void> {
+async function loadSiblings(speciesId: number, seq: number): Promise<void> {
   try {
-    siblings.value = await getPokemonSiblings(speciesId)
+    const rows = await getPokemonSiblings(speciesId)
+    if (seq !== loadSeq) return
+    siblings.value = rows
   } catch {
-    siblings.value = []
+    if (seq === loadSeq) siblings.value = []
   }
 }
 
-async function fillMoves(moveIds: number[]): Promise<void> {
+async function fillMoves(moveIds: number[], seq: number): Promise<void> {
   if (moveIds.length === 0) return
   movesBusy.value = true
   try {
@@ -329,6 +337,7 @@ async function fillMoves(moveIds: number[]): Promise<void> {
     // 部分成功即可：已落库的行照常渲染，缺明细的行回退英文 identifier
   }
   const rows = await getMoveRows(moveIds)
+  if (seq !== loadSeq) return
   // 默认序：属性→分类→名字（表头未点排序时即此序）
   rows.sort(
     compareMoveTypeClass({
@@ -339,7 +348,7 @@ async function fillMoves(moveIds: number[]): Promise<void> {
   movesBusy.value = false
 }
 
-async function fillHeldItems(items: ItemRow[]): Promise<void> {
+async function fillHeldItems(items: ItemRow[], seq: number): Promise<void> {
   let refreshed = false
   for (const item of items) {
     if (item.zhSyncedAt !== null) continue
@@ -350,13 +359,14 @@ async function fillHeldItems(items: ItemRow[]): Promise<void> {
       // 补抓失败保留预热行（英文名）
     }
   }
-  if (refreshed) {
+  if (refreshed && seq === loadSeq) {
     const fresh = await Promise.all(items.map((item) => getItemRow(item.id)))
+    if (seq !== loadSeq) return
     heldItems.value = fresh.filter((r): r is ItemRow => r !== undefined)
   }
 }
 
-async function loadChainItemNames(loaded: PokemonDetailBundle): Promise<void> {
+async function loadChainItemNames(loaded: PokemonDetailBundle, seq: number): Promise<void> {
   if (!loaded.chain) return
   const ids = new Set<number>()
   const walk = (node: EvolutionNode | EvolutionChildNode): void => {
@@ -374,6 +384,7 @@ async function loadChainItemNames(loaded: PokemonDetailBundle): Promise<void> {
     const row = await getItemRow(id)
     if (row) map[id] = row.nameZh ?? readable(row.identifier)
   }
+  if (seq !== loadSeq) return
   itemNames.value = map
 }
 

@@ -8,7 +8,6 @@ import Button from 'primevue/button'
 import ConfirmPopup from 'primevue/confirmpopup'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
-import Select from 'primevue/select'
 import Skeleton from 'primevue/skeleton'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
@@ -16,14 +15,13 @@ import { useToast } from 'primevue/usetoast'
 import bannerImg from '@/assets/images/banner.png'
 import pokeballEmpty from '@/assets/images/pokeball-empty.png'
 import BoxEntryEditor from '@/components/champions/BoxEntryEditor.vue'
-import { countBoxEntries, deleteBoxEntry, listAllBoxEntries, listBoxOccupancy, listBoxPage } from '@/db/box'
+import { countBoxEntries, deleteBoxEntry, listAllBoxEntries, listBoxPage } from '@/db/box'
 import { getPokemonRowsByIds, getTypeRows, countPokemon } from '@/db/queries'
 import { type BoxEntryRow, type PokemonRow, type TypeRow } from '@/db/schema'
 import {
   BOX_MAX_PAGES,
   BOX_PAGE_SIZE,
   cellToPageSlot,
-  pageOptions,
   pageSlotToCell,
 } from '@/lib/box/slots'
 import { displayNameOf } from '@/lib/pokedex/formCategories'
@@ -39,8 +37,8 @@ const toast = useToast()
 
 const status = ref<LoadStatus>('idle')
 const page = ref(1)
+const pageInput = ref('1')
 const total = ref(0)
-const options = ref<number[]>([1, 2, 3])
 const entries = ref<BoxEntryRow[]>([])
 const pokemonById = ref(new Map<number, PokemonRow>())
 const types = ref<TypeRow[]>([])
@@ -83,14 +81,12 @@ async function reloadPage(): Promise<void> {
   allEntries.value = null
   const rows = await listBoxPage(page.value)
   entries.value = rows
-  const [byId, count, occupancy] = await Promise.all([
+  const [byId, count] = await Promise.all([
     getPokemonRowsByIds(rows.map((r) => r.pokemonId)),
     countBoxEntries(),
-    listBoxOccupancy(),
   ])
   pokemonById.value = byId
   total.value = count
-  options.value = pageOptions(occupancy)
   // 搜索激活时重载页/保存/移除后重取全量缓存，避免结果列表滞留空态
   if (searchQuery.value.trim()) void ensureAllLoaded().catch(() => {})
 }
@@ -107,6 +103,22 @@ async function goPage(next: number): Promise<void> {
   page.value = next
   await reloadPage()
   syncQuery()
+}
+
+// prev/next、深链、输入跳转统一回填输入框
+watch(page, (p) => {
+  pageInput.value = String(p)
+})
+
+/** 键入页码回车/失焦提交：取整钳制 1..30，非法输入回落当前页 */
+function commitPage(): void {
+  const n = Math.floor(Number(pageInput.value))
+  if (!Number.isFinite(n) || pageInput.value.trim() === '') {
+    pageInput.value = String(page.value)
+    return
+  }
+  void goPage(Math.min(BOX_MAX_PAGES, Math.max(1, n)))
+  pageInput.value = String(page.value)
 }
 
 async function openEditor(cell: number, entry: BoxEntryRow | null): Promise<void> {
@@ -293,16 +305,18 @@ watch(
           >
             <template #icon><ChevronLeft /></template>
           </Button>
-          <Select
-            :model-value="page"
-            :options="options"
-            class="w-24"
-            data-test="box-page-select"
-            @update:model-value="typeof $event === 'number' && goPage($event)"
-          >
-            <template #value="slotProps">{{ slotProps.value }} / {{ BOX_MAX_PAGES }}</template>
-            <template #option="slotProps">第 {{ slotProps.option }} 页</template>
-          </Select>
+          <InputText
+            v-model="pageInput"
+            type="number"
+            :min="1"
+            :max="BOX_MAX_PAGES"
+            class="box-page-input w-16 text-center"
+            aria-label="页码"
+            data-test="box-page-input"
+            @keyup.enter="commitPage"
+            @blur="commitPage"
+          />
+          <span>/ {{ BOX_MAX_PAGES }}</span>
           <Button
             severity="secondary"
             size="small"
@@ -439,3 +453,17 @@ watch(
     <ConfirmPopup />
   </div>
 </template>
+
+<style scoped>
+/* 页码输入框去掉 number 上下箭头，保持紧凑居中 */
+.box-page-input::-webkit-outer-spin-button,
+.box-page-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+.box-page-input {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+</style>

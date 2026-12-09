@@ -482,6 +482,54 @@ describe('ChampionsDamageCalcView', () => {
     wrapper.unmount()
   })
 
+  it('从盒子载入：按名字过滤条目，清空恢复，无匹配给空态', async () => {
+    await db.boxEntries.add({
+      id: 19,
+      page: 1,
+      slot: 4,
+      pokemonId: 3,
+      natureId: null,
+      sp: zeroSp(),
+      abilityId: null,
+      itemId: null,
+      moveIds: [],
+      createdAt: T0,
+      updatedAt: T0,
+    })
+    await db.boxEntries.add({
+      id: 20,
+      page: 2,
+      slot: 0,
+      pokemonId: 1,
+      natureId: null,
+      sp: zeroSp(),
+      abilityId: null,
+      itemId: null,
+      moveIds: [],
+      createdAt: T0,
+      updatedAt: T0,
+    })
+
+    const wrapper = mountView()
+    await vi.waitFor(() => expect(wrapper.find('[data-test="damage-calc"]').exists()).toBe(true))
+
+    await wrapper.find('[data-test="panel-pick-box-left"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.findAll('[data-test="picker-entry"]')).toHaveLength(2))
+
+    await wrapper.find('[data-test="picker-search"]').setValue('种子')
+    const hits = wrapper.findAll('[data-test="picker-entry"]')
+    expect(hits).toHaveLength(1)
+    expect(hits[0]!.text()).toContain('妙蛙种子')
+
+    await wrapper.find('[data-test="picker-search"]').setValue('不存在的名字')
+    expect(wrapper.findAll('[data-test="picker-entry"]')).toHaveLength(0)
+    expect(wrapper.find('[data-test="picker-empty"]').exists()).toBe(true)
+
+    await wrapper.find('[data-test="picker-search-clear"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.findAll('[data-test="picker-entry"]')).toHaveLength(2))
+    wrapper.unmount()
+  })
+
   it('⇄ 交换双方：配置（含暴击开关）整体互换', async () => {
     const wrapper = mountView()
     await setupFighters(wrapper)

@@ -105,6 +105,48 @@ describe('ChampionsBoxView', () => {
     await router.replace('/skill-stats')
   })
 
+  it('页码输入框跳转：回车生效、越界钳制、非法回落、prev/next 回填', async () => {
+    await db.pokemon.bulkPut(SEED_ROWS)
+    await insertBoxEntry({ page: 1, slot: 0, pokemonId: 3, natureId: null, sp: zeroSp(), abilityId: null, itemId: null, moveIds: [] })
+    await insertBoxEntry({ page: 3, slot: 0, pokemonId: 898, natureId: null, sp: zeroSp(), abilityId: null, itemId: null, moveIds: [] })
+
+    const wrapper = mountView()
+    await vi.waitFor(() => expect(wrapper.find('[data-test="box-total"]').text()).toBe('已存 2/900'))
+    // 不再有分页下拉
+    expect(wrapper.find('[data-test="box-page-select"]').exists()).toBe(false)
+    const inputValue = () =>
+      (wrapper.find('[data-test="box-page-input"]').element as HTMLInputElement).value
+    const input = wrapper.get('[data-test="box-page-input"]')
+    expect(inputValue()).toBe('1')
+
+    await input.setValue('3')
+    await input.trigger('keyup.enter')
+    await vi.waitFor(() =>
+      expect(wrapper.findAll('[data-test^="box-cell-"]')[0]!.text()).toContain('雷吉艾勒奇'),
+    )
+    expect(router.currentRoute.value.query.page).toBe('3')
+    expect(inputValue()).toBe('3')
+
+    // 越界钳制到 30（空页，格位全空但页码回落为钳制值）
+    await input.setValue('99')
+    await input.trigger('keyup.enter')
+    await vi.waitFor(() => expect(inputValue()).toBe('30'))
+    expect(wrapper.findAll('[data-test^="box-cell-"]')[0]!.text()).not.toContain('妙蛙')
+
+    // 非法输入回落当前页
+    await input.setValue('abc')
+    await input.trigger('blur')
+    expect(inputValue()).toBe('30')
+
+    // prev 回填输入框
+    await wrapper.find('[data-test="box-prev"]').trigger('click')
+    await vi.waitFor(() => expect(inputValue()).toBe('29'))
+    // 等 goPage 尾部的 syncQuery 落定再清，否则延迟写入把 ?page=29 带回后续用例
+    await vi.waitFor(() => expect(router.currentRoute.value.query.page).toBe('29'))
+    wrapper.unmount()
+    await router.replace({ path: '/champions/box', query: {} })
+  })
+
   it('点空格打开编辑器并把格位写进 ?cell=', async () => {
     await db.pokemon.bulkPut(SEED_ROWS)
     const wrapper = mountView()
