@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   badgeText,
   DEFAULT_STATUS,
+  defaultEv,
+  evForNature,
   finalSpeed,
   itemRatio,
   MAX_SPEED_EV,
@@ -58,6 +60,25 @@ describe('speedStat', () => {
     } finally {
       warn.mockRestore()
     }
+  })
+})
+
+describe('evForNature（每档独立努力值口径）', () => {
+  it('未设置吃档位默认：hindered 0、boosted / neutral 满档', () => {
+    expect(defaultEv('hindered')).toBe(0)
+    expect(defaultEv('boosted')).toBe(MAX_SPEED_EV)
+    expect(defaultEv('neutral')).toBe(MAX_SPEED_EV)
+    expect(evForNature('hindered', undefined)).toBe(0)
+    expect(evForNature('boosted', undefined)).toBe(32)
+    expect(evForNature('neutral', undefined)).toBe(32)
+  })
+
+  it('设置值优先，钳制取整语义不变；0速档也能吃非 0 滑块值', () => {
+    expect(evForNature('boosted', 16)).toBe(16)
+    expect(evForNature('hindered', 16)).toBe(16)
+    expect(evForNature('neutral', 40)).toBe(32)
+    expect(evForNature('neutral', 8.5)).toBe(8)
+    expect(evForNature('boosted', Number.NaN)).toBe(0)
   })
 })
 

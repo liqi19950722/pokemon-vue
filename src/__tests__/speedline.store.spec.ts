@@ -138,8 +138,9 @@ describe('speedRows 派生', () => {
     store.natures = ['boosted', 'neutral', 'hindered']
 
     expect(store.speedRows).toHaveLength(15)
+    // 0速档未设置吃默认 0 努力：floor((base+20)*0.9) → 200→198、150→153、80→90、45→58
     expect(store.speedRows.map((r) => r.speed)).toEqual([
-      277, 252, 226, 222, 222, 202, 202, 181, 181, 145, 132, 118, 106, 97, 87,
+      277, 252, 222, 222, 202, 202, 198, 153, 153, 145, 132, 106, 97, 90, 58,
     ])
     expect(store.visibleCount).toBe(15)
   })
@@ -158,11 +159,37 @@ describe('speedRows 派生', () => {
     const store = useSpeedLineStore()
     await store.ensureLoaded()
 
-    store.updateConfig(898, { ev: 0 })
+    store.setRowEv(898, 'neutral', 0)
 
     expect(store.speedRows.find((r) => r.entry.pokemonId === 898)?.speed).toBe(220)
     expect(store.speedRows.find((r) => r.entry.pokemonId === 898)?.ev).toBe(0)
     expect(store.speedRows.map((r) => r.speed)).toEqual([220, 202, 202, 132, 97])
+  })
+
+  it('行独立性：setRowEv 只改本档，其余档吃各自默认；null 撤回', async () => {
+    const store = useSpeedLineStore()
+    await store.ensureLoaded()
+    store.natures = ['boosted', 'neutral', 'hindered']
+    store.setRowEv(898, 'boosted', 16)
+
+    const rows = () => store.speedRows.filter((r) => r.entry.pokemonId === 898)
+    expect(rows().map((r) => `${r.nature}:${r.ev}:${r.speed}`)).toEqual([
+      'boosted:16:259',
+      'neutral:32:252',
+      'hindered:0:198',
+    ])
+
+    // 0速档不再是钉死 0：单独设置吃到自己的滑块值，别的档不动
+    store.setRowEv(898, 'hindered', 16)
+    expect(rows().map((r) => `${r.nature}:${r.ev}:${r.speed}`)).toEqual([
+      'boosted:16:259',
+      'neutral:32:252',
+      'hindered:16:212',
+    ])
+
+    store.setRowEv(898, 'boosted', null)
+    expect(store.configOf(898)?.evByNature).toEqual({ hindered: 16 })
+    expect(rows().find((r) => r.nature === 'boosted')?.speed).toBe(277)
   })
 
   it('逐只性格覆盖让这只只出一行，且不被顶部铺档冲掉', async () => {
@@ -175,9 +202,9 @@ describe('speedRows 派生', () => {
     const regieleki = store.speedRows.filter((r) => r.entry.pokemonId === 898)
     expect(regieleki).toHaveLength(1)
     expect(regieleki[0]?.speed).toBe(252)
-    // 其余成员照常铺成两档
+    // 其余成员照常铺成两档（0速档未设置吃默认 0 努力 → 153）
     expect(store.speedRows.filter((r) => r.entry.pokemonId === 10042).map((r) => r.speed)).toEqual([
-      222, 181,
+      222, 153,
     ])
   })
 
@@ -217,10 +244,10 @@ describe('speedRows 派生', () => {
   it('配置只活在内存里：重读库也不丢逐只配置', async () => {
     const store = useSpeedLineStore()
     await store.ensureLoaded()
-    store.updateConfig(898, { ev: 0 })
+    store.setRowEv(898, 'neutral', 0)
 
     await store.load()
-    expect(store.configOf(898)?.ev).toBe(0)
+    expect(store.configOf(898)?.evByNature.neutral).toBe(0)
     // 旧 CSV 通路的 localStorage 缓存被一次性回收，不会再写回
     expect(localStorage.getItem('speedline-entries-v1')).toBeNull()
   })

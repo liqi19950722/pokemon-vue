@@ -120,9 +120,9 @@ describe('SpeedLineView', () => {
     await neutral?.trigger('click')
     await flushPromises()
 
-    // 顶档 base 200：hindered = floor(252*0.9) = 226
-    expect(wrapper.get('[data-test="tier-value"]').text()).toBe('226')
-    expect(wrapper.findAll('[data-test="badge"]').map((b) => b.text())).toContain('32-')
+    // 顶档 base 200：0速行钉死 0 努力 → floor((200+20)*0.9) = 198
+    expect(wrapper.get('[data-test="tier-value"]').text()).toBe('198')
+    expect(wrapper.findAll('[data-test="badge"]').map((b) => b.text())).toContain('0-')
   })
 
   it('多选浮层勾选宝可梦后，列表只保留这只', async () => {
@@ -286,7 +286,7 @@ describe('SpeedLineView', () => {
     await new DOMWrapper(document.body.querySelectorAll('.p-popover .p-select')[0] as Element).trigger('click')
     await flushPromises()
     const boosted = Array.from(document.body.querySelectorAll('.p-select-overlay [role="option"]')).find((el) =>
-      (el.textContent ?? '').includes('极速'),
+      (el.textContent ?? '').includes('+速度'),
     )
     if (boosted) {
       await new DOMWrapper(boosted).trigger('click')

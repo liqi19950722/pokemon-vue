@@ -243,7 +243,7 @@ describe('trimAbilityDto / trimEggGroupDto', () => {
       isMainSeries: true,
     })
     expect(row.effectZh).toBe('身体带着静电，有时会麻痹接触自己的对手。')
-    expect(row.effectEn).toBeNull()
+    expect(row.effectEn).toBe('Has a 30% chance of paralysing attacking Pokemon on contact.')
   })
 
   it('trimAbilityDto 落英文 short_effect 到 effectEn', () => {

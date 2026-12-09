@@ -2,6 +2,8 @@ import {
   db,
   SCHEMA_VERSION,
   type EvolutionChainRow,
+  type ItemRow,
+  type MoveRow,
   type PokemonMoveRow,
   type PokemonRow,
   type SpeciesRow,
@@ -36,7 +38,15 @@ import type {
   ApiType,
 } from './dto'
 
-export type SyncPhase = 'lists' | 'dicts' | 'species' | 'chains' | 'pokemon' | 'finalize'
+export type SyncPhase =
+  | 'lists'
+  | 'dicts'
+  | 'species'
+  | 'chains'
+  | 'pokemon'
+  | 'moveDetails'
+  | 'itemDetails'
+  | 'finalize'
 
 export interface SyncProgress {
   phase: SyncPhase
@@ -149,11 +159,21 @@ export async function ensurePokemonSync(opts: SyncOptions = {}): Promise<SyncRep
   try {
     // 语义版本不一致：旧行不可信，整库重建（Dexie 结构版本由 schema.ts 管理）
     const rawMeta = (await db.meta.get(SYNC_META_KEY))?.value as SyncMeta | undefined
-    // natures 是 v7 新增字典：老库即使缓存新鲜也必须走一遍 dicts 补性格
+    // natures 是 v7 新增字典：老库即使缓存新鲜也必须走一遍 dicts 补性格；
+    // effectEn 字段上线前的老特性行（键不存在=undefined）同理走 dicts 差集。
+    // null 表示「已核对，上游确无英文文案」，算补齐，不破坏短路
     const dictsComplete = (await db.natures.count()) > 0
+    const abilitiesStale = await db.abilities.filter((r) => r.effectEn === undefined).count()
     if (rawMeta && rawMeta.dataSchema !== SCHEMA_VERSION) {
       await resetLocalDatabase()
-    } else if (rawMeta && !opts.force && rawMeta.completed && now() - rawMeta.completedAt < SOFT_TTL_MS && dictsComplete) {
+    } else if (
+      rawMeta &&
+      !opts.force &&
+      rawMeta.completed &&
+      now() - rawMeta.completedAt < SOFT_TTL_MS &&
+      dictsComplete &&
+      abilitiesStale === 0
+    ) {
       return { fromCache: true, incremental: false, added: 0, failed: 0, totals: rawMeta.totals ?? {} }
     }
 
@@ -200,15 +220,18 @@ export async function ensurePokemonSync(opts: SyncOptions = {}): Promise<SyncRep
       throw new SyncIncompleteError('上游宝可梦列表为空（响应可能被拦截）', [])
     }
 
-    const [knownPokemon, knownSpecies, knownMoves, knownItems, knownAbilityIds, knownChainIds] =
+    const [knownPokemon, knownSpecies, knownMoves, knownItems, abilityRows, knownChainIds] =
       await Promise.all([
         knownIds('pokemon'),
         knownIds('species'),
         knownIds('moves'),
         knownItemIds(),
-        db.abilities.toCollection().primaryKeys().then((k) => new Set(k as number[])),
+        db.abilities.toArray(),
         db.evolutionChains.toCollection().primaryKeys().then((k) => new Set(k as number[])),
       ])
+    const knownAbilityIds = new Set(abilityRows.map((r) => r.id))
+    // effectEn 字段上线前的老行（键缺失）→ 重抓补减伤特性文本；null=上游无 en 文案，视为已补齐
+    const abilityGaps = new Set(abilityRows.filter((r) => r.effectEn === undefined).map((r) => r.id))
     const refresh = opts.force === true
 
     // —— dicts：type/egg-group/nature 每次重抓（小、克制关系可能被调整）；ability 只补缺 ——
@@ -218,7 +241,7 @@ export async function ensurePokemonSync(opts: SyncOptions = {}): Promise<SyncRep
         ...[...expected.eggGroups.keys()].map((id) => ({ kind: 'egg' as const, id })),
         ...[...expected.natures.keys()].map((id) => ({ kind: 'nature' as const, id })),
         ...[...expected.abilities.keys()]
-          .filter((id) => refresh || !knownAbilityIds.has(id))
+          .filter((id) => refresh || !knownAbilityIds.has(id) || abilityGaps.has(id))
           .map((id) => ({ kind: 'ability' as const, id })),
       ]
       emit('dicts', 0, jobs.length)
@@ -367,6 +390,82 @@ export async function ensurePokemonSync(opts: SyncOptions = {}): Promise<SyncRep
       )
     }
 
+    // —— moveDetails：招式中文明细全量补齐（页面 ensureMoveDetails 惰性路径保留作漏网兜底） ——
+    const moveFailures: number[] = []
+    {
+      const zhDone = new Set(
+        (await db.moves.toArray()).filter((r) => r.zhSyncedAt !== null).map((r) => r.id),
+      )
+      const pendingMoves = [...expected.moves.keys()].filter((id) => refresh || !zhDone.has(id))
+      emit('moveDetails', 0, pendingMoves.length)
+      const buffer: MoveRow[] = []
+      let done = 0
+      const r = await pool(pendingMoves, concurrency, async (id) => {
+        const dto = await http<ApiMove>(`/move/${id}`)
+        buffer.push(trimMoveDto(dto, now()))
+        await chunkedPut(db.moves, buffer, chunkSize)
+        done++
+        added++
+        if (done % 500 === 0 || done === pendingMoves.length)
+          emit('moveDetails', done, pendingMoves.length)
+        return id
+      })
+      await tailPut(db.moves, buffer)
+      totalFailed += r.failed.length
+      detailTotal += pendingMoves.length
+      moveFailures.push(...r.failed.map((f) => f.item))
+    }
+
+    // —— itemDetails：道具明细（中文名/分类/效果文本）+ 顺带入库 item-category 实体 ——
+    const itemFailures: number[] = []
+    {
+      const byId = new Map<number, ItemRow>()
+      for (const row of await db.items.toArray()) if (!byId.has(row.id)) byId.set(row.id, row)
+      // 与 ensureItemDetail 同条件：空壳/老行缺键一律重抓；effectEn=null 是上游无文案，不重抓
+      const pendingItems = [...expected.items.keys()].filter((id) => {
+        if (refresh) return true
+        const row = byId.get(id)
+        return (
+          !row ||
+          row.zhSyncedAt === null ||
+          row.categoryIdentifier === undefined ||
+          row.effectEn === undefined
+        )
+      })
+      emit('itemDetails', 0, pendingItems.length)
+      const buffer: ItemRow[] = []
+      const categories = new Set<string>()
+      let done = 0
+      const r = await pool(pendingItems, concurrency, async (id) => {
+        const dto = await http<ApiItem>(`/item/${id}`)
+        const trimmed = trimItemDto(dto, now())
+        if (trimmed.categoryIdentifier) categories.add(trimmed.categoryIdentifier)
+        const pk = byId.get(id)?.pk
+        buffer.push(pk !== undefined ? { ...trimmed, pk } : trimmed)
+        await chunkedPut(db.items, buffer, chunkSize)
+        done++
+        added++
+        if (done % 500 === 0 || done === pendingItems.length)
+          emit('itemDetails', done, pendingItems.length)
+        return id
+      })
+      await tailPut(db.items, buffer)
+      totalFailed += r.failed.length
+      detailTotal += pendingItems.length
+      itemFailures.push(...r.failed.map((f) => f.item))
+
+      const knownCats = new Set((await db.itemCategories.toArray()).map((c) => c.identifier))
+      const newCats = [...categories].filter((name) => !knownCats.has(name))
+      if (newCats.length > 0) {
+        const cats = await pool(newCats, Math.min(4, concurrency), async (identifier) => {
+          const dto = await http<ApiItemCategory>(`/item-category/${identifier}`)
+          return trimItemCategoryDto(dto, now())
+        })
+        if (cats.ok.length > 0) await db.itemCategories.bulkPut(cats.ok)
+        totalFailed += cats.failed.length
+      }
+    }
+
     // —— finalize（纯本地）：反范式化 + 孤儿清理 + 完成护栏 ——
     emit('finalize', 0, 1)
     const speciesById = new Map((await db.species.toArray()).map((s) => [s.id, s]))
@@ -413,7 +512,7 @@ export async function ensurePokemonSync(opts: SyncOptions = {}): Promise<SyncRep
       completedAt: now(),
       totals,
       dataSchema: SCHEMA_VERSION,
-      failures: { pokemon: pokemonFailures },
+      failures: { pokemon: pokemonFailures, moves: moveFailures, items: itemFailures },
       partialDone: 0,
     }
     await db.meta.put({ key: SYNC_META_KEY, value: metaValue })
@@ -455,13 +554,12 @@ export async function ensureMoveDetails(
 /** 道具明细惰性补：items 主键是自增 pk，按上游 id 找现有行并回填 pk 覆盖 */
 export async function ensureItemDetail(itemId: number): Promise<void> {
   const row = await db.items.where('id').equals(itemId).first()
-  // categoryIdentifier/effectEn 缺失 = 老明细行（无新字段），需重抓一次补全
+  // categoryIdentifier/effectEn 缺键 = 老明细行（无新字段），需重抓一次补全；null = 上游无文案，视为已补齐
   if (
     row &&
     row.zhSyncedAt !== null &&
     row.categoryIdentifier !== undefined &&
-    row.effectEn !== undefined &&
-    row.effectEn !== null
+    row.effectEn !== undefined
   )
     return
   const dto = await getJson<ApiItem>(`/item/${itemId}`)
@@ -486,10 +584,10 @@ export async function ensureItemDetails(
   await pool(itemIds, opts.concurrency ?? 6, (id) => ensureItemDetail(id))
 }
 
-/** 特性明细惰性补：effectEn 缺失（老行无该字段/为 null）时重抓一次，供减伤特性解析 */
+/** 特性明细惰性补：effectEn 缺键（老行无该字段）时重抓一次，供减伤特性解析；null=上游无文案，不重抓 */
 export async function ensureAbilityDetail(abilityId: number): Promise<void> {
   const row = await db.abilities.get(abilityId)
-  if (row && row.effectEn !== undefined && row.effectEn !== null) return
+  if (row && row.effectEn !== undefined) return
   const dto = await getJson<ApiAbility>(`/ability/${abilityId}`)
   await db.abilities.put(trimAbilityDto(dto, Date.now()))
 }

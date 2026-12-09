@@ -1,14 +1,15 @@
-import { MAX_SPEED_EV, MAX_SPEED_STAGE, MIN_SPEED_STAGE, stageRatio } from './stats'
+import { MAX_SPEED_STAGE, MIN_SPEED_STAGE, stageRatio } from './stats'
 import type { Nature, PokemonSpeedConfig, SpeedItem } from './types'
 
 /**
- * 三档就是纯性格轴（×1.1 / ×1.0 / ×0.9），与努力值无关；
+ * 三档倍率仍是纯性格轴（×1.1 / ×1.0 / ×0.9）；tierLabel 文案给出的是常见配置口径
+ * （极速≈32努力+加速性格，满速≈32努力无修正，0速≈0努力减速性格），努力值本身逐只可调。
  * 文案与数值只在这里定义一次，控制栏与逐只面板共用，避免两处漂移。
  */
-export const NATURE_OPTIONS: { label: string; value: Nature }[] = [
-  { label: '极速', value: 'boosted' },
-  { label: '满速', value: 'neutral' },
-  { label: '0速', value: 'hindered' },
+export const NATURE_OPTIONS: { label: string; tierLabel: string; value: Nature }[] = [
+  { label: '+速度', tierLabel: '极速', value: 'boosted' },
+  { label: '无修正', tierLabel: '满速', value: 'neutral' },
+  { label: '-速度', tierLabel: '0速', value: 'hindered' },
 ]
 
 /** 行尾徽章按性格档着色：极速红 / 满速墨 / 0速蓝（SpeedRow 消费，样式与文案同源） */
@@ -53,7 +54,7 @@ export const STAGE_OPTIONS: StageOption[] = Array.from(
  */
 export function createDefaultConfig(): PokemonSpeedConfig {
   return {
-    ev: MAX_SPEED_EV,
+    evByNature: {},
     item: 'none',
     status: { paralyzed: false, tailwind: false },
     stage: 0,

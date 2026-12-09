@@ -39,11 +39,11 @@ export interface SpeedModifiers {
 /**
  * 键为 pokemonId 的逐只配置，只存在于内存（不写 localStorage）。
  * natureOverride 用「字段存在与否」表达覆盖：顶部重新勾选铺档不会清掉它，
- * 撤回覆盖要走 delete 而不是写 null。
+ * 撤回覆盖要走 delete 而不是写 null。evByNature 同款约定：键不存在 = 吃档位默认。
  */
 export interface PokemonSpeedConfig extends SpeedModifiers {
-  /** 钳制前的原始努力值 0..32 */
-  ev: number
+  /** 每档独立努力值 0..32（钳制前原值）；未设置的档按默认：0速 0、其余 32 */
+  evByNature: Partial<Record<Nature, number>>
   natureOverride?: Nature
 }
 
@@ -57,7 +57,7 @@ export interface SpeedRowItem {
   entry: SpeedEntry
   /** 该行展示的性格：逐只覆盖值，或顶部铺档值 */
   nature: Nature
-  /** 该行使用的努力值（已钳制 0..32） */
+  /** 该行使用的努力值（已钳制；未设置时为档位默认值） */
   ev: number
   /** 含道具 / 状态 / 能力变化的最终速度，档位列显示的就是它 */
   speed: number

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { db, SCHEMA_VERSION, type PokemonRow } from '@/db/schema'
+import { db, SCHEMA_VERSION, type AbilityRow, type PokemonRow } from '@/db/schema'
 import { getItemRow, readSyncMeta, SYNC_LOCK_KEY, SYNC_META_KEY } from '@/db/queries'
 import {
   ensureItemDetail,
@@ -11,7 +11,7 @@ import {
   SYNC_LOCK_TTL_MS,
   type SyncProgress,
 } from '@/lib/pokeapi/sync'
-import { apiRoutes, expectedPokemonIds } from './fixtures/pokeApi'
+import { apiItem234, apiRoutes, expectedPokemonIds } from './fixtures/pokeApi'
 import { errorResponse, htmlResponse, makeApiFetchMock, stubFetch } from './fixtures/apiFetch'
 
 const T0 = 1_700_000_000_000
@@ -34,7 +34,7 @@ afterEach(() => {
 })
 
 describe('ensurePokemonSync 全量首同步', () => {
-  it('空库跑完六个阶段，各表落行、meta 置 completed', async () => {
+  it('空库跑完八个阶段，各表落行、meta 置 completed', async () => {
     const api = makeApiFetchMock(apiRoutes())
     stubFetch(api)
     const phases: SyncProgress[] = []
@@ -44,7 +44,16 @@ describe('ensurePokemonSync 全量首同步', () => {
 
     // 阶段推进顺序（允许同阶段多次 emit，按首次出现断言）
     const order = [...new Set(phases.map((p) => p.phase))]
-    expect(order).toEqual(['lists', 'dicts', 'species', 'chains', 'pokemon', 'finalize'])
+    expect(order).toEqual([
+      'lists',
+      'dicts',
+      'species',
+      'chains',
+      'pokemon',
+      'moveDetails',
+      'itemDetails',
+      'finalize',
+    ])
     const last = phases[phases.length - 1]
     expect(last).toMatchObject({ phase: 'finalize', done: 1, total: 1 })
 
@@ -92,10 +101,20 @@ describe('ensurePokemonSync 全量首同步', () => {
     expect((await db.natures.get(3))?.increasedStat).toBe('speed')
     expect((await db.natures.get(1))?.increasedStat).toBeNull()
 
-    // moves/items 只英文预热，明细留待惰性补
+    // moves/items 明细已并入同步：中文全量落库（页面惰性路径只作漏网兜底）
     const pound = await db.moves.get(1)
-    expect(pound).toMatchObject({ identifier: 'pound', nameZh: null, zhSyncedAt: null })
+    expect(pound).toMatchObject({ identifier: 'pound', nameZh: '拍打', power: 40, zhSyncedAt: T0 })
+    expect((await db.moves.get(71))?.nameZh).toBe('十万伏特')
+    expect((await db.moves.get(19))?.nameZh).toBe('飞翔')
     expect(await db.items.count()).toBe(1)
+    const leftovers = await getItemRow(234)
+    expect(leftovers).toMatchObject({
+      nameZh: '吃剩下的东西',
+      categoryIdentifier: 'misc-usable-items',
+      zhSyncedAt: T0,
+    })
+    expect(leftovers?.effectEn).toContain('Restores 1/16')
+    expect(await db.itemCategories.count()).toBe(1)
 
     // meta 水位线 + 上游 count
     const meta = await readSyncMeta()
@@ -122,6 +141,21 @@ describe('ensurePokemonSync 秒开与互斥', () => {
     expect(api.calls).toHaveLength(callsAfterFirst)
   })
 
+  it('effectEn=null（上游无英文文案）不破坏新鲜缓存短路', async () => {
+    stubFetch(makeApiFetchMock(apiRoutes()))
+    await ensurePokemonSync(baseOpts)
+
+    // null = 已核对无文案；只有键缺失（老行）才该让缓存失效
+    const staticAb = (await db.abilities.get(9))!
+    await db.abilities.put({ ...staticAb, effectEn: null })
+
+    const api = makeApiFetchMock(apiRoutes())
+    stubFetch(api)
+    const report = await ensurePokemonSync({ ...baseOpts, now: () => T0 + DAY })
+    expect(report.fromCache).toBe(true)
+    expect(api.calls).toHaveLength(0)
+  })
+
   it('老库无 natures：新鲜缓存也不短路，走 dicts 补性格且明细不重抓', async () => {
     const api = makeApiFetchMock(apiRoutes())
     stubFetch(api)
@@ -134,8 +168,10 @@ describe('ensurePokemonSync 秒开与互斥', () => {
     const report = await ensurePokemonSync({ ...baseOpts, now: () => T0 + DAY })
     expect(report.fromCache).toBe(false)
     expect(api2.calls).toContain('/nature/1')
-    // 差集续跑：明细都在，不重抓
+    // 差集续跑：明细都在，不重抓（含新并入的招式/道具明细阶段）
     expect(api2.calls).not.toContain('/pokemon/1')
+    expect(api2.calls.filter((c) => c.startsWith('/move/'))).toHaveLength(0)
+    expect(api2.calls.filter((c) => c.startsWith('/item/'))).toHaveLength(0)
     expect(await db.natures.count()).toBe(3)
   })
 
@@ -266,6 +302,54 @@ describe('ensurePokemonSync 续跑与护栏', () => {
     expect(await db.pokemon.count()).toBe(5)
   })
 
+  it('招式明细持续 503 → 失败率护栏拒绝置 completed；二次调用只补该招式', async () => {
+    // 第一轮：/move/71 持续 503（重试耗尽后计入失败率护栏）
+    const failing = makeApiFetchMock(apiRoutes(), (path) =>
+      path === '/move/71' ? errorResponse(503) : null,
+    )
+    stubFetch(failing)
+    await expect(ensurePokemonSync(baseOpts)).rejects.toBeInstanceOf(SyncIncompleteError)
+
+    // 成功的明细照常落盘；71 停留在空壳行；meta 未 completed，锁已释放
+    expect((await db.moves.get(1))?.zhSyncedAt).toBe(T0)
+    expect((await db.moves.get(19))?.zhSyncedAt).toBe(T0)
+    expect((await db.moves.get(71))?.zhSyncedAt).toBeNull()
+    expect(await readSyncMeta()).toBeUndefined()
+    expect(await db.meta.get(SYNC_LOCK_KEY)).toBeUndefined()
+
+    // 第二轮：无故障，明细阶段只补差集
+    const resuming = makeApiFetchMock(apiRoutes())
+    stubFetch(resuming)
+    const report = await ensurePokemonSync(baseOpts)
+    expect(report.fromCache).toBe(false)
+    expect(resuming.calls.filter((c) => c.startsWith('/move/'))).toEqual(['/move/71'])
+    expect(resuming.calls).not.toContain('/pokemon/1')
+    expect((await db.moves.get(71))?.nameZh).toBe('十万伏特')
+    expect((await readSyncMeta())?.completed).toBe(true)
+  })
+
+  it('老特性行缺 effectEn：增量同步走 dicts 只补该特性，其余明细不重抓', async () => {
+    stubFetch(makeApiFetchMock(apiRoutes()))
+    await ensurePokemonSync(baseOpts)
+
+    // 模拟明细字段上线前同步过的老行：effectEn 键不存在（null = 上游无文案，不算 stale）
+    const overgrow = (await db.abilities.get(34))!
+    const staleRow: AbilityRow = { ...overgrow }
+    delete staleRow.effectEn
+    await db.abilities.put(staleRow)
+
+    const api = makeApiFetchMock(apiRoutes())
+    stubFetch(api)
+    const report = await ensurePokemonSync({ ...baseOpts, now: () => T0 + DAY })
+    // abilitiesStale 护栏使新鲜缓存也不短路
+    expect(report.fromCache).toBe(false)
+    expect(api.calls).toContain('/ability/34')
+    expect(api.calls).not.toContain('/ability/9')
+    expect(api.calls.filter((c) => c.startsWith('/pokemon/'))).toHaveLength(0)
+    expect(api.calls.filter((c) => c.startsWith('/move/'))).toHaveLength(0)
+    expect((await db.abilities.get(34))?.effectEn).toBe('Boosts grass moves.')
+  })
+
   it('meta.dataSchema 漂移 → 清库重建', async () => {
     stubFetch(makeApiFetchMock(apiRoutes()))
     await ensurePokemonSync(baseOpts)
@@ -289,9 +373,19 @@ describe('ensurePokemonSync 续跑与护栏', () => {
 })
 
 describe('惰性明细', () => {
-  it('ensureMoveDetails 补中文后二次调用零请求', async () => {
+  it('ensureMoveDetails 同步后零请求；对缺明细的老行补中文后二次调用零请求', async () => {
     stubFetch(makeApiFetchMock(apiRoutes()))
     await ensurePokemonSync(baseOpts)
+
+    // 全量同步后明细齐备：页面惰性调用直接短路
+    const apiDone = makeApiFetchMock(apiRoutes())
+    stubFetch(apiDone)
+    await ensureMoveDetails([1, 71, 19])
+    expect(apiDone.calls).toHaveLength(0)
+
+    // 模拟漏网/老库行：zhSyncedAt=null 触发补抓
+    const row1 = (await db.moves.get(1))!
+    await db.moves.put({ ...row1, nameZh: null, power: null, zhSyncedAt: null })
 
     const api = makeApiFetchMock(apiRoutes())
     stubFetch(api)
@@ -322,13 +416,15 @@ describe('惰性明细', () => {
         count: list.count + 1,
         results: [...list.results, { ...first, url: first.url.replace(/\/\d+\/$/, '/12345/') }],
       },
+      // 明细阶段会按 list 全量补抓：重复 identifier 的新 id 也要有响应，否则计入失败率护栏
+      '/item/12345': { ...apiItem234, id: 12345 },
     }
     stubFetch(makeApiFetchMock(routes))
     await ensurePokemonSync(baseOpts)
     expect(await db.items.count()).toBe(2)
   })
 
-  it('ensureItemDetail 补道具中文名，已同步则短路', async () => {
+  it('同步已含道具明细：ensureItemDetail 全短路，不再插行也不重抓分类', async () => {
     stubFetch(makeApiFetchMock(apiRoutes()))
     await ensurePokemonSync(baseOpts)
 
@@ -338,12 +434,9 @@ describe('惰性明细', () => {
     expect((await getItemRow(234))?.nameZh).toBe('吃剩下的东西')
     // 明细是按上游 id 找行回填 pk 覆盖，不是又插一条（fixture 的 item list 只有 234 一条）
     expect(await db.items.count()).toBe(1)
-    // 明细入库顺带补全分类实体（每类全局一次）
+    // 分类实体已在同步的 itemDetails 阶段顺带入库
     expect(await db.itemCategories.count()).toBe(1)
-
-    await ensureItemDetail(234)
-    // 一次明细 + 一次分类
-    expect(api.calls).toHaveLength(2)
+    expect(api.calls).toHaveLength(0)
   })
 
   it('ensureItemDetail 对缺 categoryIdentifier 的老明细行重抓补全', async () => {
@@ -380,8 +473,9 @@ describe('惰性明细', () => {
     expect(await db.itemCategories.count()).toBe(1)
 
     await ensureItemDetails([234, 999])
-    // 234 明细+分类短路：第二轮只发生 999 的失败请求
-    expect(api.calls.filter((c) => c.startsWith('/item/234'))).toHaveLength(1)
-    expect(api.calls.filter((c) => c.startsWith('/item-category/'))).toHaveLength(1)
+    // 234 明细+分类已在同步阶段齐备：两轮全短路，只剩 999 每轮一次的失败请求
+    expect(api.calls.filter((c) => c.startsWith('/item/234'))).toHaveLength(0)
+    expect(api.calls.filter((c) => c === '/item/999')).toHaveLength(2)
+    expect(api.calls.filter((c) => c.startsWith('/item-category/'))).toHaveLength(0)
   })
 })

@@ -13,7 +13,7 @@ import SpeedControlBar from '@/components/speed/SpeedControlBar.vue'
 import SpeedLine from '@/components/speed/SpeedLine.vue'
 import { buildSpeedLines } from '@/lib/speed/lines'
 import { useSpeedLineStore } from '@/stores/speedline'
-import type { SpeedRowItem } from '@/lib/speed/types'
+import type { Nature, SpeedRowItem } from '@/lib/speed/types'
 
 // 冠军速度线复用本页：传 ruleAllowedIds 收敛名单；不传 = 全国，进页解除残留规则过滤
 const props = defineProps<{ ruleAllowedIds?: number[] }>()
@@ -28,6 +28,7 @@ const popover = ref<{
   alignOverlay: () => void
 } | null>(null)
 const editingId = ref<number | null>(null)
+const editingNature = ref<Nature>('neutral')
 const panelOpen = ref(false)
 
 function onPanelHide(): void {
@@ -61,6 +62,7 @@ const speedLines = computed(() => buildSpeedLines(store.speedRows, cols.value))
 
 function openConfig(payload: { el: HTMLElement; item: SpeedRowItem }): void {
   editingId.value = payload.item.entry.pokemonId
+  editingNature.value = payload.item.nature
   // appendTo 默认 body，target 只用于定位；面板挂在 body 上才不会被
   // 列表的 overflow-hidden 与控制栏 animate-rise 的 transform 包含块裁掉。
   const instance = popover.value
@@ -175,6 +177,7 @@ watch(
       <SpeedConfigPopover
         v-if="editingId !== null"
         :pokemon-id="editingId"
+        :source-nature="editingNature"
         @applied="popover?.hide()"
         @cancel="popover?.hide()"
       />

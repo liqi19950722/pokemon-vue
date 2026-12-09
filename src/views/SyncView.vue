@@ -51,8 +51,8 @@ const statCards = () => [
     <section class="animate-fade-in rounded-2xl border border-pk-line bg-white px-8 py-8">
       <h2 class="text-2xl font-bold tracking-tight">数据同步</h2>
       <p class="mt-2 max-w-xl text-sm leading-relaxed text-pk-muted">
-        从 PokeAPI 拉取全量图鉴建立本地数据库，约需 2–3 分钟。完成后断网也能秒开速度线；
-        数据基本只增不改，30 天内重复点击会直接使用本地缓存。
+        从 PokeAPI 拉取全量图鉴建立本地数据库（含招式/道具中文明细），约需 4–6 分钟。完成后断网也能秒开速度线、
+        图鉴、伤害计算器与道具页；数据基本只增不改，30 天内重复点击会直接使用本地缓存。
       </p>
 
       <div class="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4" data-test="sync-stats">

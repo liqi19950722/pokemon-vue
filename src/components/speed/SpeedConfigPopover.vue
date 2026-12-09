@@ -7,12 +7,12 @@ import Select from 'primevue/select'
 import Slider from 'primevue/slider'
 
 import { ITEM_OPTIONS, NATURE_OPTIONS, STAGE_OPTIONS, createDefaultConfig } from '@/lib/speed/config'
-import { MAX_SPEED_EV, clampEv, finalSpeed } from '@/lib/speed/stats'
+import { MAX_SPEED_EV, clampEv, defaultEv, evForNature, finalSpeed } from '@/lib/speed/stats'
 import { spriteUrl } from '@/lib/pokeapi/sprites'
 import { useSpeedLineStore } from '@/stores/speedline'
 import type { Nature, PokemonSpeedConfig, SpeedItem } from '@/lib/speed/types'
 
-const props = defineProps<{ pokemonId: number }>()
+const props = defineProps<{ pokemonId: number; sourceNature: Nature }>()
 
 const emit = defineEmits<{ applied: []; cancel: [] }>()
 
@@ -20,14 +20,18 @@ const store = useSpeedLineStore()
 
 /**
  * 面板内的编辑草稿：确定之前 store 与列表完全不动。
- * natureOverride 在这里用 null 表示「跟随顶部」，落地时才翻译成「键不存在」。
+ * natureOverride 在这里用 null 表示「跟随顶部」，落地时才翻译成「键不存在」；
+ * ev 用 null 表示「本档未设置」，显示与计算都退到档位默认（defaultEv）。
  */
-type Draft = Omit<PokemonSpeedConfig, 'natureOverride'> & { natureOverride: Nature | null }
+type Draft = Omit<PokemonSpeedConfig, 'natureOverride' | 'evByNature'> & {
+  ev: number | null
+  natureOverride: Nature | null
+}
 
 function toDraft(config: PokemonSpeedConfig | undefined): Draft {
   const fallback = createDefaultConfig()
   return {
-    ev: config?.ev ?? fallback.ev,
+    ev: config?.evByNature[props.sourceNature] ?? null,
     item: config?.item ?? fallback.item,
     status: { ...(config?.status ?? fallback.status) },
     stage: config?.stage ?? fallback.stage,
@@ -39,13 +43,16 @@ const draft = ref<Draft>(toDraft(store.configOf(props.pokemonId)))
 
 // 面板实例会被复用（开着时点另一只徽章），不换草稿就会把上一只的编辑确定到这一只头上。
 watch(
-  () => props.pokemonId,
-  (pokemonId) => {
+  [() => props.pokemonId, () => props.sourceNature],
+  ([pokemonId]) => {
     draft.value = toDraft(store.configOf(pokemonId))
   },
 )
 
 const entry = computed(() => store.entries.find((it) => it.pokemonId === props.pokemonId))
+
+/** 滑块显示值：本档未设置时回落到档位默认 */
+const displayEv = computed(() => draft.value.ev ?? defaultEv(props.sourceNature))
 
 // 铺档时同一只可能有多行，列表已按速度降序，第一条就是它当前最快的那档
 const currentSpeed = computed(() => store.speedRows.find((r) => r.entry.pokemonId === props.pokemonId)?.speed)
@@ -54,12 +61,17 @@ const currentSpeed = computed(() => store.speedRows.find((r) => r.entry.pokemonI
 const previewSpeed = computed(() => {
   const pokemon = entry.value
   if (!pokemon) return undefined
+  const cfgEv = store.configOf(props.pokemonId)?.evByNature
   const natures: Nature[] = draft.value.natureOverride ? [draft.value.natureOverride] : store.natures
   return Math.max(
     ...natures.map((nature) =>
       finalSpeed({
         baseSpeed: pokemon.baseSpeed,
-        ev: clampEv(draft.value.ev),
+        // 预计与落地行同源：草稿只覆盖本档位，其余档吃各自已设值
+        ev: evForNature(
+          nature,
+          nature === props.sourceNature ? draft.value.ev ?? undefined : cfgEv?.[nature],
+        ),
         nature,
         item: draft.value.item,
         status: draft.value.status,
@@ -74,11 +86,12 @@ const natureOptions = [FOLLOW_TOP, ...NATURE_OPTIONS]
 
 function onConfirm(): void {
   store.updateConfig(props.pokemonId, {
-    ev: clampEv(draft.value.ev),
     item: draft.value.item,
     status: { ...draft.value.status },
     stage: draft.value.stage,
   })
+  // 只写本档位：null = 保持未设置，「恢复默认」经此撤回
+  store.setRowEv(props.pokemonId, props.sourceNature, draft.value.ev === null ? null : clampEv(draft.value.ev))
   store.setNatureOverride(props.pokemonId, draft.value.natureOverride)
   emit('applied')
 }
@@ -154,12 +167,12 @@ const spriteFailed = ref(false)
 
     <div class="flex flex-col gap-1.5 text-xs font-medium text-pk-muted">
       <span class="flex items-baseline justify-between"
-        >速度努力值
-        <span class="text-sm font-semibold tabular-nums text-pk-ink">{{ draft.ev }} / {{ MAX_SPEED_EV }}</span></span
+        >速度努力值<span class="pl-1 text-[11px] font-normal text-pk-muted">（本档位）</span>
+        <span class="text-sm font-semibold tabular-nums text-pk-ink">{{ displayEv }} / {{ MAX_SPEED_EV }}</span></span
       >
       <!-- 双向绑定：PrimeVue Slider 的手柄位置读 modelValue，单向绑定时拖动会被按回原位 -->
       <Slider
-        :model-value="draft.ev"
+        :model-value="displayEv"
         :min="0"
         :max="MAX_SPEED_EV"
         :step="1"

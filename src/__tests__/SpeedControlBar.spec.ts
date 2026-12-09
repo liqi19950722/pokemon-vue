@@ -39,6 +39,10 @@ function lastEvent(wrapper: ReturnType<typeof mountBar>, name: string): unknown[
 // PrimeVue 5 的 SelectButton multiple 模式渲染成一组 p-togglebutton（不是 p-selectbutton）
 const natureButtons = (wrapper: ReturnType<typeof mountBar>) => wrapper.findAll('.p-togglebutton')
 
+// 铺档按钮的档位文案（与 config.NATURE_OPTIONS.tierLabel 同源）
+const TIER_BOOSTED = '极速'
+const TIER_NEUTRAL = '满速'
+
 const findByText = (
   nodes: ReturnType<typeof natureButtons>,
   text: string,
@@ -65,14 +69,17 @@ describe('SpeedControlBar', () => {
     expect(wrapper.text()).toContain('性格铺档')
   })
 
-  it('性格选项是极速/满速/0速，标签与值的配对钉死', () => {
+  it('性格铺档选项是极速/满速/0速，档位与修正双标签的值配对钉死', () => {
     const wrapper = mountBar()
 
-    expect(wrapper.findComponent(SelectButton).props('options')).toEqual([
-      { label: '极速', value: 'boosted' },
-      { label: '满速', value: 'neutral' },
-      { label: '0速', value: 'hindered' },
+    const selectButton = wrapper.findComponent(SelectButton)
+    expect(selectButton.props('options')).toEqual([
+      { label: '+速度', tierLabel: '极速', value: 'boosted' },
+      { label: '无修正', tierLabel: '满速', value: 'neutral' },
+      { label: '-速度', tierLabel: '0速', value: 'hindered' },
     ])
+    // 按钮组消费档位文案，短 label 留给逐只面板下拉
+    expect(selectButton.props('optionLabel')).toBe('tierLabel')
   })
 
   it('多选框用 pokemonId 作为值、label 作为显示文本', () => {
@@ -126,8 +133,8 @@ describe('SpeedControlBar', () => {
   it('默认态在 DOM 中可见：满速选中、世代显示「全部世代」', () => {
     const wrapper = mountBar()
 
-    expect(findByText(natureButtons(wrapper), '满速')?.attributes('aria-pressed')).toBe('true')
-    expect(findByText(natureButtons(wrapper), '极速')?.attributes('aria-pressed')).toBe('false')
+    expect(findByText(natureButtons(wrapper), TIER_NEUTRAL)?.attributes('aria-pressed')).toBe('true')
+    expect(findByText(natureButtons(wrapper), TIER_BOOSTED)?.attributes('aria-pressed')).toBe('false')
     expect(wrapper.find('.p-select-label').text()).toBe('全部世代')
 
     wrapper.unmount()
@@ -136,13 +143,13 @@ describe('SpeedControlBar', () => {
   it('真实点击极速得到原始值数组，父级更新后再点满速得到去掉它的数组', async () => {
     const wrapper = mountBar()
 
-    await findByText(natureButtons(wrapper), '极速')?.trigger('click')
+    await findByText(natureButtons(wrapper), TIER_BOOSTED)?.trigger('click')
     // SelectButton 在当前 model 尾部追加，勾选顺序决定数组顺序
     expect(lastEvent(wrapper, 'update:natures')).toEqual([['neutral', 'boosted']])
 
     // 受控组件：必须模拟父级回写，否则第二次点击看到的还是旧 model
     await wrapper.setProps({ natures: ['neutral', 'boosted'] })
-    await findByText(natureButtons(wrapper), '满速')?.trigger('click')
+    await findByText(natureButtons(wrapper), TIER_NEUTRAL)?.trigger('click')
     expect(lastEvent(wrapper, 'update:natures')).toEqual([['boosted']])
 
     // 回归护栏：元素必须是原始字符串，绝不能是 {label,value} 选项对象
@@ -155,7 +162,7 @@ describe('SpeedControlBar', () => {
   it('只剩一档时点它不会清空铺档（allow-empty=false 的护栏）', async () => {
     const wrapper = mountBar()
 
-    await findByText(natureButtons(wrapper), '满速')?.trigger('click')
+    await findByText(natureButtons(wrapper), TIER_NEUTRAL)?.trigger('click')
     expect(wrapper.emitted('update:natures')).toBeUndefined()
 
     wrapper.unmount()

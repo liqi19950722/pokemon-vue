@@ -13,6 +13,7 @@ import {
   markSpeedSynced as markSynced,
   seedSpeedDb as seedDb,
 } from './fixtures/speedSeed'
+import type { Nature } from '@/lib/speed/types'
 
 // ResizeObserver 的 jsdom 兜底在 src/__tests__/setup.ts（Popover.vue 无条件 new）。
 
@@ -45,10 +46,10 @@ function speedsOf(pokemonId: number): number[] {
     .map((r) => r.speed)
 }
 
-function mountPanel(pokemonId = 898) {
+function mountPanel(pokemonId = 898, sourceNature: Nature = 'neutral') {
   // attachTo: Select 浮层 Teleport 到 body，必须挂上去才点得到 [role="option"]
   return mount(SpeedConfigPopover, {
-    props: { pokemonId },
+    props: { pokemonId, sourceNature },
     global: { plugins: [PrimeVue] },
     attachTo: document.body,
   })
@@ -202,7 +203,10 @@ describe('SpeedConfigPopover', () => {
 
     await clickButton(wrapper, '确定')
 
-    expect(useSpeedLineStore().configOf(898)).toMatchObject({ ev: 0, item: 'choice_scarf' })
+    expect(useSpeedLineStore().configOf(898)).toMatchObject({
+      evByNature: { neutral: 0 },
+      item: 'choice_scarf',
+    })
     expect(speedOf898()).toBe(330)
     wrapper.unmount()
   })
@@ -239,7 +243,7 @@ describe('SpeedConfigPopover', () => {
   it('性格选极速 → 确定后逐只覆盖生效且只出这一行', async () => {
     const { wrapper, selects } = await mounted()
 
-    await pickOption(selects, 0, '极速')
+    await pickOption(selects, 0, '+速度')
 
     expect(useSpeedLineStore().configOf(898)).toBeUndefined()
     expect(wrapper.text()).toContain('预计 277')
@@ -255,7 +259,7 @@ describe('SpeedConfigPopover', () => {
     const { wrapper, selects } = await mounted()
     const store = useSpeedLineStore()
 
-    await pickOption(selects, 0, '0速')
+    await pickOption(selects, 0, '-速度')
     await clickButton(wrapper, '确定')
     expect(store.configOf(898)?.natureOverride).toBe('hindered')
 
@@ -282,10 +286,50 @@ describe('SpeedConfigPopover', () => {
 
     await clickButton(wrapper, '确定')
 
-    expect(store.configOf(898)?.ev).toBe(0)
+    expect(store.configOf(898)?.evByNature.neutral).toBe(0)
     expect(speedOf898()).toBe(220)
     // 10042 仍是默认 32 努力 → 202
     expect(speedsOf(10042)[0]).toBe(202)
+    wrapper.unmount()
+  })
+
+  it('sourceNature=hindered：未设置显示档位默认 0，不动滑块确定则不写键', async () => {
+    const store = useSpeedLineStore()
+    store.natures = ['neutral', 'hindered']
+    const wrapper = mountPanel(898, 'hindered')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('0 / 32')
+
+    await clickButton(wrapper, '确定')
+
+    expect(store.configOf(898)?.evByNature).toEqual({})
+    expect(
+      store
+        .speedRows.filter((r) => r.entry.pokemonId === 898)
+        .map((r) => `${r.nature}:${r.speed}`),
+    ).toEqual(['neutral:252', 'hindered:198'])
+    wrapper.unmount()
+  })
+
+  it('每档独立：0速面板拖到 16，确定后只动 0速行', async () => {
+    const store = useSpeedLineStore()
+    store.natures = ['neutral', 'hindered']
+    const wrapper = mountPanel(898, 'hindered')
+    await flushPromises()
+
+    wrapper.findComponent(Slider).vm.$emit('update:modelValue', 16)
+    await flushPromises()
+    expect(wrapper.text()).toContain('16 / 32')
+
+    await clickButton(wrapper, '确定')
+
+    expect(store.configOf(898)?.evByNature).toEqual({ hindered: 16 })
+    expect(
+      store
+        .speedRows.filter((r) => r.entry.pokemonId === 898)
+        .map((r) => `${r.nature}:${r.ev}:${r.speed}`),
+    ).toEqual(['neutral:32:252', 'hindered:16:212'])
     wrapper.unmount()
   })
 

@@ -6,7 +6,7 @@ import type { PokemonRow } from '@/db/schema'
 import { speedlineVisibleRows } from '@/lib/pokedex/formCategories'
 import { toSpeedEntry } from '@/lib/speed/mapper'
 import { DEFAULT_NATURES, NATURE_RANK, createDefaultConfig } from '@/lib/speed/config'
-import { MAX_SPEED_EV, clampEv, DEFAULT_STATUS, finalSpeed } from '@/lib/speed/stats'
+import { DEFAULT_STATUS, evForNature, finalSpeed } from '@/lib/speed/stats'
 import type { Nature, PokemonSpeedConfig, SpeedEntry, SpeedRowItem } from '@/lib/speed/types'
 
 // 网络同步已整体挪到同步页（stores/sync.ts），这里只读本地 IndexedDB
@@ -44,10 +44,16 @@ export const useSpeedLineStore = defineStore('speedline', () => {
 
   function updateConfig(pokemonId: number, patch: Partial<Omit<PokemonSpeedConfig, 'natureOverride'>>): void {
     const config = ensureConfig(pokemonId)
-    if (patch.ev !== undefined) config.ev = patch.ev
     if (patch.item !== undefined) config.item = patch.item
     if (patch.stage !== undefined) config.stage = patch.stage
     if (patch.status) config.status = { ...config.status, ...patch.status }
+  }
+
+  /** 行努力值同款「键存在与否」约定：null 撤掉该档设置、回到档位默认 */
+  function setRowEv(pokemonId: number, nature: Nature, ev: number | null): void {
+    const config = ensureConfig(pokemonId)
+    if (ev === null) delete config.evByNature[nature]
+    else config.evByNature[nature] = ev
   }
 
   /**
@@ -114,9 +120,10 @@ export const useSpeedLineStore = defineStore('speedline', () => {
     const items: SpeedRowItem[] = []
     for (const entry of filtered.value) {
       const cfg = configOf(entry.pokemonId)
-      const ev = clampEv(cfg?.ev ?? MAX_SPEED_EV)
       const variants = cfg?.natureOverride ? [cfg.natureOverride] : spread
       for (const nature of variants) {
+        // 每档独立努力值：设置值优先，未设置吃档位默认（0速 0、其余 32）
+        const ev = evForNature(nature, cfg?.evByNature[nature])
         items.push({
           entry,
           nature,
@@ -166,6 +173,7 @@ export const useSpeedLineStore = defineStore('speedline', () => {
     generation,
     configOf,
     updateConfig,
+    setRowEv,
     setNatureOverride,
     setAllowedIds,
     visibleCount,

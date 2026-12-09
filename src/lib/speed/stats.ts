@@ -56,6 +56,16 @@ export function badgeText(ev: number, nature: Nature): string {
   return `${clampEv(ev)}${sign}`
 }
 
+/** 该档未设努力值时的档位默认：0速 0、其余满档 */
+export function defaultEv(nature: Nature): number {
+  return nature === 'hindered' ? 0 : MAX_SPEED_EV
+}
+
+/** 行努力值：设置值优先（钳制取整），未设置吃档位默认 */
+export function evForNature(nature: Nature, ev: number | undefined): number {
+  return clampEv(ev ?? defaultEv(nature))
+}
+
 /**
  * 能力变化等级 → 倍率。用一条公式覆盖整张表而不是 13 个分支：
  * 令 a = 2 + |s|，非负取 a/2，负取 2/a，即 −6→2/8、0→2/2、+6→8/2。

@@ -16,6 +16,8 @@ const PHASE_TEXT: Record<SyncPhase, string> = {
   species: '同步图鉴信息',
   chains: '同步进化链',
   pokemon: '建立离线数据库：宝可梦',
+  moveDetails: '同步招式明细',
+  itemDetails: '同步道具明细',
   finalize: '整理本地数据',
 }
 
@@ -40,7 +42,7 @@ const value = computed(() => {
   >
     <p class="font-medium">第一次使用，正在为离线速度线建立本地数据库</p>
     <p class="mt-1 text-sm text-pk-muted">
-      约需 2–3 分钟，完成后断网也能秒开；中途关掉页面不丢进度，下次打开自动续传。
+      约需 4–6 分钟（含招式/道具中文明细），完成后断网也能秒开；中途关掉页面不丢进度，下次打开自动续传。
     </p>
     <ProgressBar
       class="mt-5"

@@ -423,6 +423,13 @@ export const apiAbility9: ApiAbility = {
     { name: 'Static', language: ref('english', 'language', 9) },
     { name: '静电', language: ref('zh-hans', 'language', 12) },
   ],
+  effect_entries: [
+    {
+      effect: 'Has a 30% chance of paralyzing attacking Pokemon on contact.',
+      short_effect: 'Has a 30% chance of paralysing attacking Pokemon on contact.',
+      language: ref('english', 'language', 9),
+    },
+  ],
   flavor_text_entries: [
     {
       flavor_text: '身体带着静电，有时会麻痹接触自己的对手。',
@@ -523,6 +530,40 @@ export const apiMove1: ApiMove = {
   ],
 }
 
+export const apiMove71: ApiMove = {
+  id: 71,
+  name: 'thunder',
+  accuracy: 70,
+  pp: 15,
+  power: 90,
+  priority: 0,
+  type: ref('electric', 'type', 13),
+  damage_class: ref('special', 'move-damage-class', 3),
+  target: ref('selected-pokemon', 'move-target', 10),
+  generation: ref('generation-i', 'generation', 1),
+  names: [
+    { name: 'Thunder', language: ref('english', 'language', 9) },
+    { name: '十万伏特', language: ref('zh-hans', 'language', 12) },
+  ],
+}
+
+export const apiMove19: ApiMove = {
+  id: 19,
+  name: 'fly',
+  accuracy: 95,
+  pp: 15,
+  power: 90,
+  priority: 0,
+  type: ref('flying', 'type', 3),
+  damage_class: ref('physical', 'move-damage-class', 2),
+  target: ref('selected-pokemon', 'move-target', 10),
+  generation: ref('generation-i', 'generation', 1),
+  names: [
+    { name: 'Fly', language: ref('english', 'language', 9) },
+    { name: '飞翔', language: ref('zh-hans', 'language', 12) },
+  ],
+}
+
 export const apiItem234: ApiItem = {
   id: 234,
   name: 'leftovers',
@@ -590,6 +631,8 @@ export function apiRoutes(): Record<string, unknown> {
     '/evolution-chain/386': apiChain386,
     '/evolution-chain/898': apiChain898,
     '/move/1': apiMove1,
+    '/move/71': apiMove71,
+    '/move/19': apiMove19,
     '/item/234': apiItem234,
     '/item-category/misc-usable-items': apiItemCategory37,
   }

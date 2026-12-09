@@ -80,14 +80,14 @@ const virtualScrollerOptions = computed(() =>
       <SelectButton
         v-model="natures"
         :options="NATURE_OPTIONS"
-        option-label="label"
+        option-label="tierLabel"
         option-value="value"
         multiple
         :allow-empty="false"
         aria-label="性格铺档"
       />
       <span class="text-[11px] leading-tight text-pk-muted">
-        极速 / 满速 / 0速 = 性格加成 ×1.1 / ×1.0 / ×0.9，与努力值无关；逐只改请点行尾徽章
+        极速 / 满速 / 0速 = 性格加成 ×1.1 / ×1.0 / ×0.9，努力值32/32/0；逐只改请点行尾徽章
       </span>
     </div>
   </section>
