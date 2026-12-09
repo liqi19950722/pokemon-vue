@@ -425,6 +425,38 @@ describe('场地', () => {
     ).normal
     expect(noPrio.blocked).toBeNull()
   })
+  const expandingForce = move({ identifier: 'expanding-force', typeId: T.psychic, damageClass: 'special', power: 80 })
+  it('广域战力（单打）：精神场地威力×1.5与场地×1.3叠乘 → 59..70（修复前40..48）；暴击 89..105', () => {
+    const plain = calcMoveDamage(input({ move: expandingForce })).normal
+    expect([plain.minDamage, plain.maxDamage]).toEqual([31, 37])
+    expect(plain.factors).not.toContain('精神场地：广域战力威力 ×1.5')
+    const { normal, crit } = calcMoveDamage(input({ move: expandingForce, terrain: 'psychic' }))
+    expect(normal.factors).toContain('精神场地 ×1.3')
+    expect(normal.factors).toContain('精神场地：广域战力威力 ×1.5')
+    expect([normal.minDamage, normal.maxDamage]).toEqual([59, 70])
+    expect(crit.factors).toContain('击中要害 ×1.5')
+    expect([crit.minDamage, crit.maxDamage]).toEqual([89, 105])
+  })
+  it('广域战力：双打+精神场地打全体吃 ×0.75 → 45..53；暴击 67..79；无场地/单打不受影响', () => {
+    const { normal, crit } = calcMoveDamage(input({ move: expandingForce, terrain: 'psychic', doubles: true }))
+    expect(normal.factors).toContain('双打范围减伤（精神场地广域战力打全体）×0.75')
+    expect([normal.minDamage, normal.maxDamage]).toEqual([45, 53])
+    expect([crit.minDamage, crit.maxDamage]).toEqual([67, 79])
+    const noTerrain = calcMoveDamage(input({ move: expandingForce, doubles: true })).normal
+    expect(noTerrain.factors).not.toContain('双打范围减伤（精神场地广域战力打全体）×0.75')
+    expect([noTerrain.minDamage, noTerrain.maxDamage]).toEqual([31, 37])
+  })
+  it('广域战力：精神场地下 STAB/克制段顺序不受威力加成影响 → 176..210', () => {
+    const { normal } = calcMoveDamage(
+      input({
+        move: expandingForce,
+        terrain: 'psychic',
+        attacker: fighter({ typeIds: [T.psychic] }),
+        defender: fighter({ typeIds: [T.fighting] }),
+      }),
+    )
+    expect([normal.minDamage, normal.maxDamage]).toEqual([176, 210])
+  })
 })
 
 describe('屏幕/帮助/灼伤/双打', () => {

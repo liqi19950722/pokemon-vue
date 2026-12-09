@@ -26,7 +26,7 @@
 6. **能力段位倍率**：正段 ×(2+n)/2、负段 ×2/(2−s)，±6 限制；无 Champions 差异报道。来源：[52poke 能力变化](https://wiki.52poke.com/wiki/%E8%83%BD%E5%8A%9B%E5%8F%98%E5%8C%96)
 7. **天气（均持续 5 回合）**：晴天火×1.5/水×0.5；雨反之为。沙暴：岩石系特防×1.5；下雪：冰系防御×1.5。超大日照（原始回归固拉多专属）：火×1.5 且**水属性攻击技无效**；大雨（原始回归盖欧卡专属）：水×1.5 且**火属性攻击技无效**；乱流（超级裂空坐专属）：**飞行属性不再被电/冰/岩石克制**（"弱点消失"）。三者仅由对应特性触发。**气象球**：除乱流外的天气下变为天气对应属性且**威力加倍**（50→100；晴天/大日照→火、下雨/大雨→水、冰雹/下雪→冰、沙暴→岩、起雾→普通100、黑暗气场→恶100；乱流下保持普通 50）；变出的属性照常吃天气加成（如晴天气象球 = 火 100×1.5）。
    - 来源：[GameWith 天气页](https://gamewith.jp/pokemon-champions/561577)、[GameWith ゲンシカイキ](https://gamewith.jp/pokemon-champions/551908)
-8. **场地（均 5 回合、仅影响地面宝可梦）**：电气/青草/精神场地对应属性招威力 **×1.3**；电气场地防睡眠；青草场地：任何地面上的宝可梦**仅受到 地震、重踏、震级 三招伤害 ×0.5**（十万马力等其他地面招不受影响）；每回合回复最大HP 1/16（向下取整）；精神场地：**阻挡对对手使用的优先度 +1 及以上招式**（对自己/同伴/场地类先制仍可用）；薄雾场地：受击的**龙属性招 ×0.5**、防状态异常与混乱。注意：游戏目前**未实装场地类特性**（电气制造者等，Mega 雷丘X 计划实装）。
+8. **场地（均 5 回合、仅影响地面宝可梦）**：电气/青草/精神场地对应属性招威力 **×1.3**；电气场地防睡眠；青草场地：任何地面上的宝可梦**仅受到 地震、重踏、震级 三招伤害 ×0.5**（十万马力等其他地面招不受影响）；每回合回复最大HP 1/16（向下取整）；精神场地：**阻挡对对手使用的优先度 +1 及以上招式**（对自己/同伴/场地类先制仍可用）；薄雾场地：受击的**龙属性招 ×0.5**、防状态异常与混乱。**广域战力**：精神场地上（地面前提，P4 简化默认成立）威力 **×1.5**（80→120），再与场地 ×1.3 叠乘（生效威力 156）；增强后打全体对手，**双打吃 ×0.75 多目标减伤**（正作精神场地+地面时 target 改为 `allAdjacentFoes`，命中>1 触发 spreadHit×0.75；PS champions mod modifyDamage 保留该段；第八轮修正，此前「无减伤」为误）。生效威力 156×0.75≈117。来源：[PokéAPI move/797](https://pokeapi.co/api/v2/move/797)、[GameWith ワイドフォース](https://gamewith.jp/pokemon-champions/554633)、[game8](https://game8.jp/pokemon-champions/778592)、[yakkun](https://yakkun.com/ch/zukan/search/?move=812)（明确 1.5× 与场地 1.3× 叠乘）。注意：游戏目前**未实装场地类特性**（电气制造者等，Mega 雷丘X 计划实装）。
    - 来源：[GameWith 场地页](https://gamewith.jp/pokemon-champions/561710)、[game8 电气场地](https://game8.jp/pokemon-champions/779014)、[pokest 天候·场地指南](https://pokest.com/guide/weather-terrain)、**游戏内官方招式说明**（用户提供，2026-12-08：「青草场地：任何地面上的宝可梦受到地震、重踏及震级的伤害减半。十万马力不受青草场地影响」）
 9. **壁**：反射壁/光墙/极光幕，**单打 ×1/2、双打 ×2/3**。来源：[GameWith 急所页(壁技条目)](https://gamewith.jp/pokemon-champions/560317)、[正作壁说明](https://wiki.52poke.com/wiki/%E5%8F%8D%E5%B0%84%E5%A3%81)
 10. **双打范围招**：全体/多目标招式 **×0.75**（ ChampDex 与 PS 源码 spreadHit=0.75 一致，在 +2 之后立即乘并向下取整）。来源：[ChampDex FAQ](https://champdex.com/tools/damage-calculator)、PS champions scripts.ts（`modifyDamage`）。**注**：参照计算器顶部「招式范围」下拉切到「全体」时淘金潮=87~103（×0.75），切「单体」时=117~138（无减伤）；本项目默认双打按范围招吃 ×0.75，与「全体」口径一致。
@@ -130,3 +130,22 @@
 - **急所穿壁**：GameWith/Bulbapedia/pokebase（Champions 穿壁）vs 正作口径（不穿壁）→ 采 Champions 专页口径，判引擎错误。
 - **取整**：52poke（其他×急所、STAB 五舍六入）vs PS/ChampDex"与 Smogon 对齐"（全 floor）→ 保留 52poke 口径，存疑。
 - **随机数分布**：52poke 16 档等概率 vs 部分社区实测称非均匀 → 存疑。
+
+## 第七轮校验（2026-12-09）：广域战力精神场地威力 ×1.5
+
+校验结论：引擎此前只吃通用精神场地超能 ×1.3（锚点 40..48），**漏掉招式自带的威力 ×1.5**；证据为 PokéAPI move/797 effect_entries（"If Psychic Terrain is active and the user is grounded, this move hits all opposing Pokemon and has its power increased by 50%"）、GameWith/game8/Altema 冠军招式页（「サイコフィールド状態の効果を受けている場合、威力が1.5倍になり相手全体を攻撃する」）、yakkun 明言 1.5× 与场地 1.3× 叠乘、52poke 正作同口径。
+
+1. **改动**（`damage.ts prepare()`）：`EXPANDING_FORCE_IDENTIFIER='expanding-force'` 且 `terrain==='psychic'` 时威力 ×3/2（进 bd 威力段，与气象球 ×2 同模式），factor 标签「精神场地：广域战力威力 ×1.5」。grounded 前提沿用 P4 简化（默认在地面，不建模飞行/漂浮）。
+2. ~~**无需改动项**：增强后打全体对手无 ×0.75 —— 现状数值恰好正确~~ **→ 第八轮推翻**：双打增强后打全体确实吃 ×0.75（见第八轮）；精神场地通用 ×1.3 已有用例覆盖仍成立。
+3. **锚点**（`damage.spec.ts` 场地 describe 新增 2 用例）：无场地 31..37（不变）；精神场地 **59..70**（bd 54 → ×1.3 → 70）；暴击 89..105；超能攻方 STAB + 格斗受击 2× 组合 176..210（威力段不影响 STAB/相性取整顺序）。
+4. **验证**：damage.spec ×5 连绿、全量 vitest、lint、build、`/champions/damage-calc` 浏览器冒烟（精神场地前后数值对比 + factor 文案）。
+
+## 第八轮校验（2026-12-09）：广域战力双打吃 ×0.75 多目标减伤
+
+用户追问「广域战力在精神场地加成下是否需要伤害减少」——结论：**需要**，此前第七轮「无 ×0.75」的论断有误。
+
+1. **正作源码**：`data/moves.ts` `expandingforce` 的 `onModifyMove` 在精神场地+地面时把 target 改为 **`allAdjacentFoes`**（不是"逻辑单体特殊处理"）；`sim/battle-actions.ts:617` `trySpreadMoveHit` 对 `targets.length > 1 && !smartTarget` 置 `move.spreadHit = true`；`:1791` `modifyDamage` 对 `spreadHit` 应用 0.75（freeforall 0.5）。r/VGC 帖「Expanding Force is effectively a 117BP」（=80×1.5×1.3×0.75≈117）与代码吻合。
+2. **冠军版**：PS `data/mods/champions/moves.ts` 无 `expandingforce` 覆盖（继承正作 target 改动）；`data/mods/champions/scripts.ts` 重写的 `modifyDamage` **原样保留** `spreadHit → 0.75` 段；其 `getMoveTargets` 的 `allAdjacentFoes` 分支只是额外过滤「指挥中」的宝可梦，不减伤逻辑不变。
+3. **实现**（`damage.ts prepare()` F 桶）：紧随双打范围招一行，`doubles && expanding-force && terrain==='psychic'` 时 addF ×3/4，factor 标签「双打范围减伤（精神场地广域战力打全体）×0.75」。单打（只打一只）或无场地（单体）均不触发，与正作条件一致。
+4. **锚点**（`damage.spec.ts` 新增用例；spec 默认单打、双方 100/100）：双打+精神场地 **45..53**（bd 54 × 1.3 × 0.75 = 52.65 → 五舍六入 53）；双打暴击 **67..79**；单打 59..70、89..105 与无场地 31..37 不变。第七轮 STAB/克制组合 176..210（单打）不受影响。
+5. **验证**：damage.spec 67×5 连绿、全量 vitest 463/463、lint、build；浏览器冒烟（胡地 vs 妙蛙花，实际 STAB）：双打+精神场地 **170~204**、切单打 **230~272**（与第七轮逐项一致，单打口径不受影响），`normal.factors` 含「双打范围减伤（精神场地广域战力打全体）×0.75」，控制台零报错。

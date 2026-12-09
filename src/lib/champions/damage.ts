@@ -234,6 +234,7 @@ export interface MoveDamage {
 
 const WEATHER_BALL_IDENTIFIER = 'weather-ball'
 const TERRAIN_PULSE_IDENTIFIER = 'terrain-pulse'
+const EXPANDING_FORCE_IDENTIFIER = 'expanding-force'
 
 const WEATHER_BALL_TYPE: Record<Weather, string | null> = {
   none: null,
@@ -346,6 +347,14 @@ function prepare(input: CalcInput, crit: boolean): Prepared {
   if (isPhysical && input.burn && !mods.burnImmune) addF(frac(1, 2), '灼伤 ×0.5')
   if (input.helping) addF(frac(3, 2), '帮助 ×1.5')
   if (input.doubles && isSpreadTarget(move.target)) addF(frac(3, 4), '双打范围招 ×0.75')
+  // 精神场地增强后的广域战力命中对手全体，双打同样吃多目标 ×0.75（正作 target→allAdjacentFoes；PS champions mod modifyDamage 保留 spreadHit×0.75 段）
+  if (
+    input.doubles &&
+    move.identifier === EXPANDING_FORCE_IDENTIFIER &&
+    input.terrain === 'psychic'
+  ) {
+    addF(frac(3, 4), '双打范围减伤（精神场地广域战力打全体）×0.75')
+  }
   const screenActive = isPhysical
     ? input.screens.reflect || input.screens.auroraVeil
     : input.screens.lightScreen || input.screens.auroraVeil
@@ -394,6 +403,11 @@ function prepare(input: CalcInput, crit: boolean): Prepared {
   ) {
     power = mulFrac(power, frac(2))
     factors.push('气象球：天气中威力 ×2')
+  }
+  // 广域战力：精神场地上地面使用时威力 ×1.5（与场地本身 ×1.3 叠乘；grounded 前提沿用 P4 默认简化）
+  if (move.identifier === EXPANDING_FORCE_IDENTIFIER && input.terrain === 'psychic') {
+    power = mulFrac(power, frac(3, 2))
+    factors.push('精神场地：广域战力威力 ×1.5')
   }
   const inner = floorFrac(divFrac(mulFrac(mulFrac(frac(22), power), atkStat), defStat))
   const bd = Math.floor(inner / 50) + 2
